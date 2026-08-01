@@ -16,10 +16,11 @@ same code the app does.
 
 ## Status
 
-Scaffold only. `Table.Core`, its test project, and `Table.App` build clean but
-are empty — `Table.App` is untouched `dotnet new winui` output. The first
-checkpoint (C1) implements the API client, streaming SHA-256, and the transfer
-queue. See `PROGRESS.md`.
+`Table.Core` implements the protocol: API client, streaming SHA-256, and the
+transfer queue with resume, verify-then-ack, and crash recovery, covered by the
+conformance and fault-path suites (C1). `Table.App` is still untouched
+`dotnet new winui` output; the console smoke client (C2) is next. See
+`PROGRESS.md`.
 
 ## Prerequisites
 
@@ -46,13 +47,22 @@ dotnet run --project src/Table.App
 
 The conformance tests read `TABLE_URL` and `TABLE_API_KEY` from the environment
 and skip with a clear message when no server is reachable. Fault-path tests
-additionally need the server running with `TABLE_TEST_FAULTS=1`:
+additionally need `TABLE_TEST_FAULTS=1` — both on the server, which only honors
+`X-Test-Drop-After` when it is set, and here, which is how the tests know the
+header will do anything:
 
 ```powershell
-$env:TABLE_URL = 'http://127.0.0.1:8080'
+$env:TABLE_URL = 'http://localhost:8098'
 $env:TABLE_API_KEY = '<the server key>'
+$env:TABLE_TEST_FAULTS = '1'
 dotnet test Table.sln
 ```
+
+Run that dev server on Linux (a WSL distribution is enough). The live-relay
+scenario finalizes an upload while a download is still streaming it, and the
+server's finalize is a `rename()` of a file it still holds open for the reader —
+POSIX allows that, Windows refuses it with a sharing violation. Every other
+scenario passes against a Windows-hosted server.
 
 ## Distribution
 
