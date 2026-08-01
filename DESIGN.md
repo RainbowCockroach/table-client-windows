@@ -1,6 +1,10 @@
 # table-client-windows — design
 
-Native Windows client: **C# / .NET 8 + WinUI 3** (Windows App SDK). If WinUI 3 tooling ever becomes a blocker, the fallback is WPF with the exact same solution shape — only the `Table.App` project changes.
+Native Windows client: **C# / .NET 10 + WinUI 3** (Windows App SDK 2.x). If WinUI 3 tooling ever becomes a blocker, the fallback is WPF with the exact same solution shape — only the `Table.App` project changes.
+
+.NET 10 is the current LTS (supported to November 2028) and the version Microsoft's own WinUI 3 quick start now requires; .NET 8 and 9 both go out of support on 10 November 2026. Target frameworks: `net10.0` for `Table.Core` and the tests, `net10.0-windows10.0.26100.0` for `Table.App`. Use portable RIDs (`win-x64`, `win-arm64`) — the legacy `win10-*` values have been invalid since .NET 8's portable RID graph and silently block retargeting.
+
+Visual Studio is optional. The WinUI templates come from NuGet (`dotnet new install Microsoft.WindowsAppSDK.WinUI.CSharp.Templates`) and the CLI builds, runs, and publishes the app; `Microsoft.Windows.SDK.BuildTools.WinApp` gives `dotnet run` a debug package identity, so no manual deployment step. If an IDE is wanted it's Visual Studio 2026 with the *WinUI application development* workload. Windows App SDK ≥ 2.1.3 (or ≥ 1.8 on the 1.x line) — earlier versions carry a XAML-compiler bug.
 
 The wire protocol, lifecycle rules, and integrity guarantees live in the root `DESIGN.md` of the `table` project; this document covers only what is specific to the Windows client. Every transfer path here must satisfy the **client conformance checklist** in the root doc.
 
@@ -34,7 +38,9 @@ Plain `HttpClient` (one shared instance, `SocketsHttpHandler`). Windows is the e
 
 ## 3. Transfer queue
 
-- Persistent queue in SQLite (`Microsoft.Data.Sqlite`) under `%LOCALAPPDATA%\table\queue.db`.
+- The queue lives in memory; durable state is the filesystem. Each pending transfer gets a sidecar JSON beside its temp file in `%LOCALAPPDATA%\table\tmp\` — file id, name, declared size, expected SHA-256, and for uploads the source path. Recovery after a crash or a restart is a directory scan; resume offsets come from the partial file and the server's `HEAD`, never from a local bookkeeping row.
+
+  No SQLite. The server's default TTL is 10 minutes, so a queue row that survives a restart usually points at a file the server has already deleted; a schema, a migration story, and a dependency buy nothing a directory scan doesn't. The two sources of truth that matter — bytes on disk and the server's committed offset — are the ones the conformance rules already force us to trust.
 - Workers built on `System.Threading.Channels`: a bounded channel per direction, 2 upload + 2 download workers. Exponential backoff on retryable failures.
 - States: `queued → running → verifying → done | failed(retryable) | failed(permanent)`.
 - Download completion order (conformance rule): temp file in `%LOCALAPPDATA%\table\tmp\` fully written + `FileStream.Flush(flushToDisk: true)` → verify length + SHA-256 → **ack** → `File.Move` into the user's Downloads folder (collision-safe rename: `name (2).ext`). Move failure never loses data — the verified temp file remains and the move is retried.
@@ -52,11 +58,17 @@ Plain `HttpClient` (one shared instance, `SocketsHttpHandler`). Windows is the e
 Same two-screen shape as the other clients:
 
 1. **Main** — server file list (poll ~5 s while the window is visible; entries show name, size, expiry countdown, and upload progress for `uploading` files, downloadable immediately per the live-relay design) + transfer queue with per-item progress. "Download all" action.
-2. **Settings** — host URL, API key, "test connection", tray/close behavior, Downloads location override. API key stored in **Windows Credential Manager** (`PasswordVault`); everything else in a JSON settings file under `%LOCALAPPDATA%\table\`.
+2. **Settings** — host URL, API key, "test connection", tray/close behavior, Downloads location override. API key stored in **Windows Credential Manager** through `CredRead`/`CredWrite`; everything else in a JSON settings file under `%LOCALAPPDATA%\table\`.
+
+Not WinRT's `PasswordVault`, which the earlier draft named as if it were the same store. It isn't: from a process outside an AppContainer the vault is shared, so every other desktop app on the machine can read what we put there, and it pulls a WinRT dependency into the path the console client uses. `CredRead`/`CredWrite` is the plain Win32 credential store, per-user, and works identically from `Table.Core`, the console client, and the WinUI app.
 
 ## 6. Distribution
 
 Self-contained single-file publish (`dotnet publish -r win-x64 --self-contained`) — no .NET install required on the target machine; ship as a zip or a simple Inno Setup installer. MSIX/Store packaging is deliberately skipped for a personal tool. Single-instance enforcement via `AppInstance` redirection (also what makes the SendTo integration work).
+
+Trimming stays **off**, overriding the WinUI template's Release default: XAML resolves types by name at runtime, so a trimmed build breaks in ways that appear only in Release, and a personal tool has no size problem worth that risk. ReadyToRun stays on.
+
+The shipped artifact is unpackaged. Toasts do not force the other choice — `AppNotificationManager.Register()` is supported without package identity — and unpackaged keeps the SendTo shortcut and single-file zip trivial. The template's MSIX tooling stays in the project as the `dotnet run` development path; if C4 shows toasts, tray, or SendTo actually needing identity, that decision gets revisited there rather than guessed now.
 
 ## 7. Windows-specific edge cases
 

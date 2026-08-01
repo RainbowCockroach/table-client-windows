@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Table.App (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "Table.App (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}

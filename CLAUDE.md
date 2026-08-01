@@ -2,7 +2,7 @@
 
 Spec-first repo. Before implementing anything, read in this order:
 
-1. `DESIGN.md` (this repo) — the Windows-specific design (C# / .NET 8 + WinUI 3).
+1. `DESIGN.md` (this repo) — the Windows-specific design (C# / .NET 10 + WinUI 3).
 2. `../DESIGN.md` (workspace root, one level up) — protocol and lifecycle (§1–§2) and the client conformance checklist (§3). Every transfer path must satisfy the checklist.
 3. `../table-server/openapi.yaml` — the API contract; requests and parsing must match it exactly.
 
