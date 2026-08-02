@@ -11,5 +11,8 @@ public sealed record TableSettings
     /// <summary>Publish destination override; null means the real Downloads folder.</summary>
     public string? DownloadsDirectory { get; init; }
 
+    /// <summary>Desktop app only: the window close button hides to the tray instead of exiting (client DESIGN §4).</summary>
+    public bool CloseToTray { get; init; } = true;
+
     public bool IsConfigured => HostUrl.Length > 0;
 }

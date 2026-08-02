@@ -5,7 +5,13 @@ namespace Table.App.ViewModels;
 /// <summary>One row of the transfer queue. The item is mutated by a worker thread; <see cref="Refresh"/> is only ever called on the UI thread.</summary>
 public sealed class TransferViewModel : ObservableObject
 {
-    public TransferViewModel(TransferItem item) => Item = item;
+    private TransferState _reported;
+
+    public TransferViewModel(TransferItem item)
+    {
+        Item = item;
+        _reported = item.State;
+    }
 
     public TransferItem Item { get; }
 
@@ -34,5 +40,12 @@ public sealed class TransferViewModel : ObservableObject
         _ => Item.Error ?? "failed",
     };
 
-    public void Refresh() => Raise(string.Empty);
+    /// <summary>Returns true when the state moved on, not just the byte count — the tray and the notifier only care about that.</summary>
+    public bool Refresh()
+    {
+        Raise(string.Empty);
+        var moved = _reported != Item.State;
+        _reported = Item.State;
+        return moved;
+    }
 }

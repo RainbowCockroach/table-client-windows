@@ -57,6 +57,18 @@
                 </StackPanel>
             </StackPanel>
 
+            <ToggleSwitch
+                Header="Closing the window"
+                IsOn="{x:Bind Vm.CloseToTray, Mode=TwoWay}"
+                OffContent="Quits table"
+                OnContent="Keeps table in the tray" />
+
+            <ToggleSwitch
+                Header="Explorer's &quot;Send to&quot; menu"
+                IsOn="{x:Bind Vm.SendToEntry, Mode=TwoWay}"
+                OffContent="No entry"
+                OnContent="Shows a table entry" />
+
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button
                     Click="Save_Click"

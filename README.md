@@ -20,8 +20,8 @@ same code the app does.
 credential storage, and the transfer queue with resume, verify-then-ack, and crash
 recovery, covered by the conformance and fault-path suites (C1). `Table.Cli` is the
 console client over it (C2). `Table.App` is the WinUI 3 shell: file list, transfer
-queue, drag-and-drop, settings (C3). Tray icon, toasts, and the Explorer *Send to*
-entry are still to come (C4). See `PROGRESS.md`.
+queue, drag-and-drop, settings (C3), plus the tray icon, notifications, the
+Explorer *Send to* entry, and single-instance launch (C4). See `PROGRESS.md`.
 
 ## The desktop app
 
@@ -35,10 +35,24 @@ they come down one at a time or with *Take everything*, and land in Downloads
 only after the copy is verified and acked.
 
 Settings holds the host URL, the API key (Windows Credential Manager), the plain
-`http://` override, and a Downloads location override; *Test connection* uses the
-values on screen rather than the saved ones, so a wrong key is caught before it is
-stored. The list polls every 5 seconds while the window is visible and stops when
-it is not.
+`http://` override, a Downloads location override, whether the close button keeps
+the app in the tray, and whether Explorer's *Send to* menu carries a **table**
+entry; *Test connection* uses the values on screen rather than the saved ones, so
+a wrong key is caught before it is stored. The list polls every 5 seconds while
+the window is visible and stops when it is not.
+
+Only one copy runs. A second launch — *Send to > table*, or starting the app
+again — hands its file arguments to the running instance and exits: with files it
+uploads them without stealing focus, without them it brings the window back. The
+tray icon opens the window on a click and its menu holds recent transfers, a
+*put clipboard files on the table* action, and *Exit*, which asks first if
+transfers are still running.
+
+Transfers announce themselves when they finish. `AppNotificationManager` is tried
+first, but it depends on the Windows App SDK *Singleton* package that a
+self-contained app cannot carry, so in the shipped build the notification is the
+tray icon's own balloon instead; clicking it opens Explorer with the downloaded
+file selected. See `DESIGN.md` §6.
 
 ## The console client
 

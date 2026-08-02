@@ -53,7 +53,7 @@ Plain `HttpClient` (one shared instance, `SocketsHttpHandler`). Windows is the e
 
 - **Drag-and-drop** onto the main window (and onto the queue list specifically) enqueues uploads; multi-file drops supported.
 - **System tray icon** (H.NotifyIcon.WinUI): click opens the window; context menu shows recent transfers and a "paste file" action. The window close button minimizes to tray (setting-controlled), so the app is always one drop away.
-- **Toast notifications** (`AppNotificationManager`) on transfer completion/failure; clicking a completed-download toast opens Explorer with the file selected.
+- **Notifications** on transfer completion/failure; clicking a completed-download notification opens Explorer with the file selected. `AppNotificationManager` is attempted first and the tray icon's own balloon (`Shell_NotifyIcon` with `NIIF_INFO`) is the fallback — see §6 for why the shipped build lands on the fallback. The two carry the same text; the balloon carries no per-notification arguments, so its click reveals the most recent completed download rather than the one the notification named.
 - **File picker** (`FileOpenPicker`, multi-select) as the non-drag path.
 - Optional **"Send to table"** Explorer context-menu entry (registry `SendTo` shortcut invoking the app with file arguments; single-instance redirect passes the paths to the running app).
 
@@ -72,7 +72,9 @@ Self-contained single-file publish (`dotnet publish -r win-x64 --self-contained 
 
 Trimming stays **off**, overriding the WinUI template's Release default: XAML resolves types by name at runtime, so a trimmed build breaks in ways that appear only in Release, and a personal tool has no size problem worth that risk. ReadyToRun stays on.
 
-The shipped artifact is unpackaged. Toasts do not force the other choice — `AppNotificationManager.Register()` is supported without package identity — and unpackaged keeps the SendTo shortcut and single-file zip trivial. The template's MSIX tooling stays in the project as the `dotnet run` development path; if C4 shows toasts, tray, or SendTo actually needing identity, that decision gets revisited there rather than guessed now.
+The shipped artifact is unpackaged, which keeps the SendTo shortcut and the single-file zip trivial. The template's MSIX tooling stays in the project as the `dotnet run` development path.
+
+Package identity is not what toasts need; **self-contained deployment is what they cannot have**. `AppNotificationManager` (like `PushNotificationManager`) depends on the Windows App SDK *Singleton* package, which a self-contained app does not carry, and Microsoft documents no way to get one without deploying an MSIX. C4 measured it: `Register()` throws `0x8007007E` in the shipped build because `Microsoft.WindowsAppRuntime.Insights.Resource.dll` ships only inside the framework MSIX, and `AppNotificationManager.IsSupported()` returns `true` anyway — so the documented `IsSupported` guard does not prevent the crash. The app therefore attempts registration, catches the failure, and notifies through the tray icon's balloon instead (§4). Shipping the Singleton MSIX or going framework-dependent would each buy the richer toast at the cost of the no-install promise above, and that trade was declined.
 
 ## 7. Windows-specific edge cases
 

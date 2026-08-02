@@ -34,6 +34,9 @@ public sealed class MainViewModel : ObservableObject
         Transfers.CollectionChanged += (_, _) => Raise(nameof(HasTransfers));
     }
 
+    /// <summary>A transfer changed state, on the UI thread; progress ticks do not raise it.</summary>
+    public event EventHandler<TransferViewModel>? TransferStateChanged;
+
     public ObservableCollection<RemoteFileViewModel> Files { get; } = [];
 
     public ObservableCollection<TransferViewModel> Transfers { get; } = [];
@@ -41,6 +44,8 @@ public sealed class MainViewModel : ObservableObject
     public bool HasFiles => Files.Count > 0;
 
     public bool HasTransfers => Transfers.Count > 0;
+
+    public int ActiveTransferCount => Transfers.Count(t => !t.IsFinished);
 
     public bool IsConfigured => _session.IsConfigured;
 
@@ -203,14 +208,18 @@ public sealed class MainViewModel : ObservableObject
 
     private void Apply(TransferItem item)
     {
-        if (!_transfers.TryGetValue(item.Id, out var transfer))
+        var appeared = !_transfers.TryGetValue(item.Id, out var transfer);
+        if (appeared)
         {
             transfer = new TransferViewModel(item);
             _transfers[item.Id] = transfer;
             Transfers.Insert(0, transfer);
         }
 
-        transfer.Refresh();
+        if (transfer!.Refresh() || appeared)
+        {
+            TransferStateChanged?.Invoke(this, transfer);
+        }
 
         if (item.State == TransferState.Done)
         {

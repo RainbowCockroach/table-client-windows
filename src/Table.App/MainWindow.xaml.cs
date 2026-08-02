@@ -16,5 +16,18 @@ public sealed partial class MainWindow : Window
 
         RootFrame.Navigate(typeof(MainPage));
         VisibilityChanged += async (_, e) => await App.Current.Main.SetWindowVisibleAsync(e.Visible);
+        AppWindow.Closing += OnClosing;
+    }
+
+    private async void OnClosing(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
+    {
+        args.Cancel = true;
+        if (App.Current.CloseToTray)
+        {
+            App.Current.HideWindow();
+            return;
+        }
+
+        await App.Current.RequestExitAsync();
     }
 }

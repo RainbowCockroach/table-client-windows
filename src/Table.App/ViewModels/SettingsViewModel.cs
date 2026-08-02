@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Table.App.Services;
 using Table.Core.Api;
 using Table.Core.Settings;
@@ -13,6 +14,8 @@ public sealed class SettingsViewModel : ObservableObject
     private string _apiKey;
     private bool _allowInsecureHttp;
     private string? _downloadsDirectory;
+    private bool _closeToTray;
+    private bool _sendToEntry;
     private string? _message;
     private bool _isBusy;
 
@@ -23,6 +26,8 @@ public sealed class SettingsViewModel : ObservableObject
         _apiKey = session.ApiKey ?? string.Empty;
         _allowInsecureHttp = session.Settings.AllowInsecureHttp;
         _downloadsDirectory = session.Settings.DownloadsDirectory;
+        _closeToTray = session.Settings.CloseToTray;
+        _sendToEntry = SendToShortcut.Exists;
     }
 
     public string HostUrl
@@ -56,6 +61,19 @@ public sealed class SettingsViewModel : ObservableObject
     }
 
     public string DownloadsDescription => DownloadsDirectory ?? $"{LocalPaths.Downloads()} (system default)";
+
+    public bool CloseToTray
+    {
+        get => _closeToTray;
+        set => Set(ref _closeToTray, value);
+    }
+
+    /// <summary>Lives in the SendTo folder rather than in the settings file, so it is read back from there.</summary>
+    public bool SendToEntry
+    {
+        get => _sendToEntry;
+        set => Set(ref _sendToEntry, value);
+    }
 
     public string? Message
     {
@@ -114,10 +132,11 @@ public sealed class SettingsViewModel : ObservableObject
                     HostUrl = HostUrl.Trim(),
                     AllowInsecureHttp = AllowInsecureHttp,
                     DownloadsDirectory = DownloadsDirectory,
+                    CloseToTray = CloseToTray,
                 },
                 ApiKey);
 
-            Message = _session.ConfigurationError;
+            Message = ApplySendToEntry() ?? _session.ConfigurationError;
             return _session.ConfigurationError is null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
@@ -128,6 +147,34 @@ public sealed class SettingsViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    /// <summary>Returns what went wrong, or null; a shortcut that cannot be written is not a reason to reject the rest.</summary>
+    private string? ApplySendToEntry()
+    {
+        if (SendToEntry == SendToShortcut.Exists)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (SendToEntry)
+            {
+                SendToShortcut.Create();
+            }
+            else
+            {
+                SendToShortcut.Remove();
+            }
+
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or COMException)
+        {
+            SendToEntry = SendToShortcut.Exists;
+            return $"Saved, but the Explorer \"Send to\" entry could not be changed: {e.Message}";
         }
     }
 
