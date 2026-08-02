@@ -21,12 +21,16 @@ table-client-windows/
       Transfer/            # queue, upload/download workers, resume logic
       Crypto/              # streaming SHA-256 (IncrementalHash)
       Settings/            # host URL + API key persistence
+    Table.Cli/             # console client — `table.exe`, build-order step 2
     Table.App/             # WinUI 3 app (packaged or unpackaged)
   tests/
     Table.Core.Tests/      # xUnit, run against a local table-server
 ```
 
-`Table.Core` is UI-free and unit-testable; `Table.App` is a thin shell over it.
+`Table.Core` is UI-free and unit-testable; `Table.App` and `Table.Cli` are both thin
+shells over it. The console client ships as a real command rather than a scratch
+harness — it is the only client on machines without a desktop session, and it is the
+manual test path for everything the xUnit suite cannot automate (§8).
 
 ## 2. Networking
 

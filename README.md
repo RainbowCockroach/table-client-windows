@@ -16,11 +16,38 @@ same code the app does.
 
 ## Status
 
-`Table.Core` implements the protocol: API client, streaming SHA-256, and the
-transfer queue with resume, verify-then-ack, and crash recovery, covered by the
-conformance and fault-path suites (C1). `Table.App` is still untouched
-`dotnet new winui` output; the console smoke client (C2) is next. See
-`PROGRESS.md`.
+`Table.Core` implements the protocol: API client, streaming SHA-256, settings and
+credential storage, and the transfer queue with resume, verify-then-ack, and crash
+recovery, covered by the conformance and fault-path suites (C1). `Table.Cli` is the
+console client over it (C2). `Table.App` is still untouched `dotnet new winui`
+output; the WinUI shell (C3) is next. See `PROGRESS.md`.
+
+## The console client
+
+`Table.Cli` builds `table.exe` — the smoke-test harness and the desktop CLI.
+
+```powershell
+dotnet run --project src/Table.Cli -- help
+
+table config set --host files.example.com   # settings.json under %LOCALAPPDATA%\table
+table config key                            # API key -> Windows Credential Manager
+table config test
+
+table push report.pdf *.png                 # upload (wildcards expanded by the CLI)
+table ls                                    # id, name, size, state, expiry
+table pull report.pdf                       # by name, id, or unambiguous id prefix
+table pull --all
+table rm 9f3c1b2a
+table resume                                # finish what an interrupted run left behind
+```
+
+Downloads land in the real Downloads folder unless `config set --downloads <dir>`
+says otherwise, and only after the copy is verified and acked. `TABLE_URL` and
+`TABLE_API_KEY` override the stored configuration, which is what the conformance
+tests use; a plain `http://` host additionally needs `config set --allow-http`
+(conformance rule 13). Interrupting a transfer with Ctrl-C is safe: the partial
+bytes and their sidecar stay in `%LOCALAPPDATA%\table\tmp`, and `table resume`
+picks them up with `HEAD`/`Range` rather than restarting.
 
 ## Prerequisites
 

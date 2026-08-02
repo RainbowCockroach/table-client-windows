@@ -2,6 +2,7 @@ using Microsoft.Extensions.Time.Testing;
 using Table.Core.Api;
 using Table.Core.Crypto;
 using Table.Core.Net;
+using Table.Core.Settings;
 using Table.Core.Transfer;
 
 namespace Table.Core.Tests;
@@ -136,6 +137,67 @@ public sealed class InactivityWatchdogTests
 
         clock.Advance(Timeout);
         Assert.True(watchdog.TimedOut);
+    }
+}
+
+public sealed class SettingsStoreTests
+{
+    [Fact]
+    public async Task Save_ThenLoad_RoundTripsEverySetting()
+    {
+        await using var work = new TestWorkspace();
+        var store = new SettingsStore(work.StateDirectory);
+        var settings = new TableSettings
+        {
+            HostUrl = "https://files.example.com/",
+            AllowInsecureHttp = true,
+            DownloadsDirectory = work.DownloadsDirectory,
+        };
+
+        store.Save(settings);
+
+        Assert.Equal(settings, new SettingsStore(work.StateDirectory).Load());
+    }
+
+    [Fact]
+    public async Task Load_WithoutAFileOrWithABrokenOne_ReadsAsDefaults()
+    {
+        await using var work = new TestWorkspace();
+        var store = new SettingsStore(work.SubDirectory("fresh"));
+
+        Assert.False(store.Load().IsConfigured);
+
+        await File.WriteAllTextAsync(store.FilePath, "{ not json", TestContext.Current.CancellationToken);
+        Assert.False(store.Load().IsConfigured);
+    }
+}
+
+public sealed class CredentialStoreTests
+{
+    private static readonly string Target = $"table:test:{Guid.NewGuid():n}";
+
+    [Fact]
+    public void Write_ThenRead_ReturnsTheKeyAndDeleteRemovesIt()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Windows Credential Manager is only available on Windows.");
+        }
+
+        var store = new CredentialStore(Target);
+        try
+        {
+            store.Write("s3cret-key-äø");
+            Assert.Equal("s3cret-key-äø", store.Read());
+
+            Assert.True(store.Delete());
+            Assert.Null(store.Read());
+            Assert.False(store.Delete());
+        }
+        finally
+        {
+            store.Delete();
+        }
     }
 }
 
