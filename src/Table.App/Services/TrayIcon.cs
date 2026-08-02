@@ -13,9 +13,9 @@ internal sealed class TrayIcon : IDisposable
 
     private readonly MainViewModel _main;
     private readonly TaskbarIcon _icon;
+    private readonly MenuFlyout _menu = new();
 
     private string? _revealPath;
-    private bool _menuOpen;
 
     public TrayIcon(MainViewModel main)
     {
@@ -26,11 +26,12 @@ internal sealed class TrayIcon : IDisposable
         {
             ToolTipText = "table",
             Icon = new System.Drawing.Icon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico")),
-            ContextMenuMode = ContextMenuMode.SecondWindow,
+            ContextMenuMode = ContextMenuMode.PopupMenu,
             NoLeftClickDelay = true,
             LeftClickCommand = new TrayCommand(() => App.Current.ShowWindow()),
         };
-        RebuildMenu();
+        FillMenu();
+        _icon.ContextFlyout = _menu;
         _icon.ForceCreate();
 
         // The WinUI TaskbarIcon surfaces no balloon-click event; the message window underneath it does.
@@ -43,7 +44,7 @@ internal sealed class TrayIcon : IDisposable
         };
     }
 
-    /// <summary>The notification path on machines without the Singleton package; see <see cref="TransferNotifier"/>.</summary>
+    /// <summary>The notification path for an unpackaged run, where <c>AppNotificationManager</c> has no Singleton package; see <see cref="TransferNotifier"/>.</summary>
     public void Notify(string title, string body, string? revealPath)
     {
         _revealPath = revealPath;
@@ -56,7 +57,7 @@ internal sealed class TrayIcon : IDisposable
         _icon.Dispose();
     }
 
-    private void OnTransferStateChanged(object? sender, TransferViewModel transfer) => RebuildMenu();
+    private void OnTransferStateChanged(object? sender, TransferViewModel transfer) => FillMenu();
 
     /// <summary>A balloon carries no arguments, so the click reveals whatever the last one was about.</summary>
     private void OnBalloonClicked()
@@ -71,60 +72,48 @@ internal sealed class TrayIcon : IDisposable
     }
 
     /// <summary>
-    /// A whole new flyout: items added to the one already attached to the icon never reach the menu.
-    /// Never while the menu is showing — replacing the flyout under an open menu can fail the process.
+    /// Refills the one flyout in place. Assigning a new <c>ContextFlyout</c> instead would be a process
+    /// hazard: H.NotifyIcon 2.4.1 keeps its window-subclass callback in a single static field that each
+    /// context-menu window overwrites, so the orphaned delegate is collected and the next message to the
+    /// older window fails the process (<c>0x80131623</c>). Safe here because <c>ContextMenuMode.PopupMenu</c>
+    /// builds the native menu from these items when the menu is shown, not when they change.
     /// </summary>
-    private void RebuildMenu()
+    private void FillMenu()
     {
-        if (_menuOpen)
-        {
-            return;
-        }
-
-        var menu = new MenuFlyout();
-        menu.Items.Add(Item("Open table", () => App.Current.ShowWindow()));
-        menu.Items.Add(Item("Put clipboard files on the table", async () => await App.Current.UploadFromClipboardAsync()));
+        _menu.Items.Clear();
+        _menu.Items.Add(Item("Open table", () => App.Current.ShowWindow()));
+        _menu.Items.Add(Item("Put clipboard files on the table", async () => await App.Current.UploadFromClipboardAsync()));
 
         var recent = _main.Transfers.Take(RecentCount).ToArray();
         if (recent.Length > 0)
         {
-            menu.Items.Add(new MenuFlyoutSeparator());
+            _menu.Items.Add(new MenuFlyoutSeparator());
             foreach (var transfer in recent)
             {
-                menu.Items.Add(RecentItem(transfer));
+                _menu.Items.Add(RecentItem(transfer));
             }
         }
 
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(Item("Exit", async () => await App.Current.RequestExitAsync()));
-
-        menu.Opening += (_, _) => _menuOpen = true;
-        menu.Closed += (_, _) =>
-        {
-            _menuOpen = false;
-            RebuildMenu();
-        };
-
-        _icon.ContextFlyout = menu;
+        _menu.Items.Add(new MenuFlyoutSeparator());
+        _menu.Items.Add(Item("Exit", async () => await App.Current.RequestExitAsync()));
     }
 
     private static MenuFlyoutItem RecentItem(TransferViewModel transfer)
     {
-        var item = Item(
-            $"{transfer.Name} — {transfer.Detail}",
-            () => Explorer.Reveal(transfer.Item.PublishedPath!));
-        item.IsEnabled = transfer.Item.PublishedPath is not null;
+        var path = transfer.Item.PublishedPath;
+        var item = Item($"{transfer.Name} — {transfer.Detail}", () => Explorer.Reveal(path!));
+        item.IsEnabled = path is not null;
         return item;
     }
 
-    private static MenuFlyoutItem Item(string text, Action invoke)
-    {
-        var item = new MenuFlyoutItem { Text = text };
-        item.Click += (_, _) => invoke();
-        return item;
-    }
+    /// <summary>A native menu item, so the action has to be a command — the popup menu never raises <c>Click</c>.</summary>
+    private static MenuFlyoutItem Item(string text, Action invoke) =>
+        new() { Text = Escaped(text), Command = new TrayCommand(invoke) };
 
-    /// <summary>The tray icon's left click is a command, not an event; this is the whole binding surface the app needs.</summary>
+    /// <summary><c>AppendMenu</c> reads a lone ampersand as an access key, and file names carry them.</summary>
+    private static string Escaped(string text) => text.Replace("&", "&&");
+
+    /// <summary>Both the icon's left click and every menu item are commands rather than events; this is the whole binding surface the app needs.</summary>
     private sealed class TrayCommand(Action invoke) : ICommand
     {
         public event EventHandler? CanExecuteChanged

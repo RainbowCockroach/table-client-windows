@@ -17,8 +17,9 @@ internal sealed class TransferNotifier : IDisposable
     private readonly TrayIcon _tray;
 
     /// <summary>
-    /// <c>AppNotificationManager</c> needs the Windows App SDK Singleton package, which a self-contained
-    /// app does not carry (client DESIGN §6); where it is missing the tray icon's own balloon says the same thing.
+    /// <c>AppNotificationManager</c> needs the Windows App SDK Singleton package, which the MSIX pulls in as a
+    /// framework dependency and an unpackaged run may lack (client DESIGN §6); without it the tray icon's own
+    /// balloon says the same thing.
     /// </summary>
     private readonly bool _appNotifications;
 
