@@ -19,8 +19,26 @@ same code the app does.
 `Table.Core` implements the protocol: API client, streaming SHA-256, settings and
 credential storage, and the transfer queue with resume, verify-then-ack, and crash
 recovery, covered by the conformance and fault-path suites (C1). `Table.Cli` is the
-console client over it (C2). `Table.App` is still untouched `dotnet new winui`
-output; the WinUI shell (C3) is next. See `PROGRESS.md`.
+console client over it (C2). `Table.App` is the WinUI 3 shell: file list, transfer
+queue, drag-and-drop, settings (C3). Tray icon, toasts, and the Explorer *Send to*
+entry are still to come (C4). See `PROGRESS.md`.
+
+## The desktop app
+
+`Table.App` is a two-screen WinUI 3 window over the same `Table.Core` queue the
+CLI uses. The main screen lists what is on the table — name, size, expiry
+countdown, and live progress for files that are still uploading, which are
+downloadable immediately (conformance rule 15) — beside the transfer queue with
+per-item progress and a retry for anything that ran out of attempts. Files go up
+by dropping them anywhere on the window or through *Put files on the table*;
+they come down one at a time or with *Take everything*, and land in Downloads
+only after the copy is verified and acked.
+
+Settings holds the host URL, the API key (Windows Credential Manager), the plain
+`http://` override, and a Downloads location override; *Test connection* uses the
+values on screen rather than the saved ones, so a wrong key is caught before it is
+stored. The list polls every 5 seconds while the window is visible and stops when
+it is not.
 
 ## The console client
 
@@ -58,7 +76,10 @@ picks them up with `HEAD`/`Range` rather than restarting.
 Only for `Table.App`:
 
 - Developer Mode enabled (`ms-settings:developers`) — `dotnet run` registers a
-  debug package identity
+  debug package identity — plus the **Windows App Runtime** installed
+  machine-wide, which that path needs. Without it, publish self-contained
+  instead (see *Distribution*) and run the published exe; nothing has to be
+  installed for that.
 - WinUI templates, if regenerating the project:
   `dotnet new install Microsoft.WindowsAppSDK.WinUI.CSharp.Templates`
 - Visual Studio is optional. If used, it's VS 2026 with the *WinUI application
@@ -97,7 +118,11 @@ Self-contained single-file publish — no .NET install required on the target
 machine:
 
 ```powershell
-dotnet publish src/Table.App -r win-x64 --self-contained
+dotnet publish src/Table.App -r win-x64 --self-contained `
+  -p:WindowsAppSDKSelfContained=true -p:WindowsPackageType=None
 ```
+
+The Windows App SDK flag matters as much as `--self-contained`: without it the
+app still needs the Windows App Runtime installed on the target machine.
 
 See `DESIGN.md` §6.

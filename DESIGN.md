@@ -68,7 +68,7 @@ Not WinRT's `PasswordVault`, which the earlier draft named as if it were the sam
 
 ## 6. Distribution
 
-Self-contained single-file publish (`dotnet publish -r win-x64 --self-contained`) — no .NET install required on the target machine; ship as a zip or a simple Inno Setup installer. MSIX/Store packaging is deliberately skipped for a personal tool. Single-instance enforcement via `AppInstance` redirection (also what makes the SendTo integration work).
+Self-contained single-file publish (`dotnet publish -r win-x64 --self-contained -p:WindowsAppSDKSelfContained=true -p:WindowsPackageType=None`) — no .NET install required on the target machine; ship as a zip or a simple Inno Setup installer. `WindowsAppSDKSelfContained` is not optional for that promise: without it the app is framework-dependent on the Windows App Runtime and fails at startup on a machine that has never installed it, which is the ordinary state of a machine. The same flag is what makes the app runnable on a development machine without installing the runtime system-wide; `dotnet run` (the MSIX debug-identity path) does require it. MSIX/Store packaging is deliberately skipped for a personal tool. Single-instance enforcement via `AppInstance` redirection (also what makes the SendTo integration work).
 
 Trimming stays **off**, overriding the WinUI template's Release default: XAML resolves types by name at runtime, so a trimmed build breaks in ways that appear only in Release, and a personal tool has no size problem worth that risk. ReadyToRun stays on.
 

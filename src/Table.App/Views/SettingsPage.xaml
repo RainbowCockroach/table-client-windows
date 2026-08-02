@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="Table.App.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:app="using:Table.App"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <ScrollViewer>
+        <StackPanel
+            MaxWidth="720"
+            Margin="24,12,24,24"
+            HorizontalAlignment="Left"
+            Spacing="16">
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button
+                    AutomationProperties.Name="Back"
+                    Click="Back_Click"
+                    ToolTipService.ToolTip="Back">
+                    <FontIcon FontSize="14" Glyph="&#xE72B;" />
+                </Button>
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Style="{StaticResource SubtitleTextBlockStyle}"
+                    Text="Settings" />
+            </StackPanel>
+
+            <TextBox
+                Header="Server"
+                PlaceholderText="files.example.com"
+                Text="{x:Bind Vm.HostUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+
+            <PasswordBox
+                Header="API key"
+                Password="{x:Bind Vm.ApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                PlaceholderText="stored in Windows Credential Manager" />
+
+            <ToggleSwitch
+                Header="Allow plain http:// servers"
+                IsOn="{x:Bind Vm.AllowInsecureHttp, Mode=TwoWay}"
+                OffContent="Refused"
+                OnContent="Allowed" />
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="Save downloads to" />
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind Vm.DownloadsDescription, Mode=OneWay}"
+                    TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Click="ChooseFolder_Click" Content="Choose folder" />
+                    <Button Click="ResetFolder_Click" Content="Use the system default" />
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button
+                    Click="Save_Click"
+                    Content="Save"
+                    IsEnabled="{x:Bind app:Display.Not(Vm.IsBusy), Mode=OneWay}"
+                    Style="{StaticResource AccentButtonStyle}" />
+                <Button
+                    Click="Test_Click"
+                    Content="Test connection"
+                    IsEnabled="{x:Bind app:Display.Not(Vm.IsBusy), Mode=OneWay}" />
+                <ProgressRing IsActive="{x:Bind Vm.IsBusy, Mode=OneWay}" />
+            </StackPanel>
+
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind Vm.HasMessage, Mode=OneWay}"
+                Message="{x:Bind Vm.Message, Mode=OneWay}"
+                Severity="Informational" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

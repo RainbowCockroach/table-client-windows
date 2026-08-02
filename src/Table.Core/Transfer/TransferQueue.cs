@@ -103,6 +103,19 @@ public sealed class TransferQueue : IAsyncDisposable
         return recovered;
     }
 
+    /// <summary>Puts a transfer that ran out of attempts back in the queue; its sidecar and partial bytes make that a resume, not a restart (conformance rules 2 and 5).</summary>
+    public async Task<bool> RetryAsync(TransferItem item, CancellationToken cancellationToken = default)
+    {
+        if (item.State != TransferState.FailedRetryable)
+        {
+            return false;
+        }
+
+        item.Attempt = 0;
+        await AdmitAsync(item, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
     /// <summary>Completes once nothing is running, queued, or waiting out a backoff.</summary>
     public Task WhenIdle()
     {

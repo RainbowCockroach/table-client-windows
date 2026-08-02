@@ -201,6 +201,41 @@ public sealed class CredentialStoreTests
     }
 }
 
+public sealed class TransferQueueTests
+{
+    [Fact]
+    public async Task Retry_RunsAFailedTransferAgainWithAFreshAttemptCount()
+    {
+        await using var work = new TestWorkspace();
+        var queue = work.CreateQueue(work.Track(UnreachableClient()), new TransferOptions
+        {
+            StateDirectory = work.StateDirectory,
+            DownloadsDirectory = work.DownloadsDirectory,
+            MaxAttempts = 1,
+            RetryBaseDelay = TimeSpan.FromMilliseconds(10),
+        });
+
+        var item = await queue.EnqueueUploadAsync(
+            work.CreateSourceFile("retry.bin", 4096),
+            TestContext.Current.CancellationToken);
+        await queue.WhenIdle().WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+        Assert.Equal(TransferState.FailedRetryable, item.State);
+
+        Assert.True(await queue.RetryAsync(item, TestContext.Current.CancellationToken));
+        await queue.WhenIdle().WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+
+        Assert.Equal(TransferState.FailedRetryable, item.State);
+        Assert.Equal(1, item.Attempt);
+    }
+
+    private static TableClient UnreachableClient() => new(new TableClientOptions
+    {
+        HostUrl = "https://files.invalid",
+        ApiKey = "unused",
+        RequestTimeout = TimeSpan.FromSeconds(5),
+    });
+}
+
 public sealed class TransferStoreTests
 {
     [Fact]
