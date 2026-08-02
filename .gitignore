@@ -484,3 +484,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# MSIX signing material: the .pfx is a private key, the .cer is machine-local trust.
+signing/

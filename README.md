@@ -21,7 +21,9 @@ credential storage, and the transfer queue with resume, verify-then-ack, and cra
 recovery, covered by the conformance and fault-path suites (C1). `Table.Cli` is the
 console client over it (C2). `Table.App` is the WinUI 3 shell: file list, transfer
 queue, drag-and-drop, settings (C3), plus the tray icon, notifications, the
-Explorer *Send to* entry, and single-instance launch (C4). See `PROGRESS.md`.
+Explorer *Send to* entry, and single-instance launch (C4). Both ship in one signed
+MSIX, which puts **Table** in the Start Menu and `table` on PATH (C5). See
+`PROGRESS.md`.
 
 ## The desktop app
 
@@ -48,11 +50,10 @@ tray icon opens the window on a click and its menu holds recent transfers, a
 *put clipboard files on the table* action, and *Exit*, which asks first if
 transfers are still running.
 
-Transfers announce themselves when they finish. `AppNotificationManager` is tried
-first, but it depends on the Windows App SDK *Singleton* package that a
-self-contained app cannot carry, so in the shipped build the notification is the
-tray icon's own balloon instead; clicking it opens Explorer with the downloaded
-file selected. See `DESIGN.md` §6.
+Transfers announce themselves when they finish. The installed package gets real
+Windows notifications through `AppNotificationManager`; an unpackaged run falls
+back to the tray icon's own balloon. Either way, clicking one opens Explorer with
+the downloaded file selected. See `DESIGN.md` §6.
 
 ## The console client
 
@@ -92,9 +93,9 @@ Only for `Table.App`:
 
 - Developer Mode enabled (`ms-settings:developers`) — `dotnet run` registers a
   debug package identity — plus the **Windows App Runtime** installed
-  machine-wide, which that path needs. Without it, publish self-contained
-  instead (see *Distribution*) and run the published exe; nothing has to be
-  installed for that.
+  machine-wide. The shipped MSIX declares that runtime as a package dependency,
+  so only the .NET 10 desktop runtime has to be present on a machine that merely
+  installs the package.
 - WinUI templates, if regenerating the project:
   `dotnet new install Microsoft.WindowsAppSDK.WinUI.CSharp.Templates`
 - Visual Studio is optional. If used, it's VS 2026 with the *WinUI application
@@ -129,15 +130,43 @@ scenario passes against a Windows-hosted server.
 
 ## Distribution
 
-Self-contained single-file publish — no .NET install required on the target
-machine:
+A signed MSIX carrying both the app and the CLI. One-time: make a self-signed
+certificate whose subject matches `Publisher` in `src/Table.App/Package.appxmanifest`
+(`CN=Table Dev`), and trust it on every machine that installs the package.
 
 ```powershell
-dotnet publish src/Table.App -r win-x64 --self-contained `
-  -p:WindowsAppSDKSelfContained=true -p:WindowsPackageType=None
+$cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=Table Dev' `
+  -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My `
+  -NotAfter (Get-Date).AddYears(5) `
+  -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+Export-PfxCertificate -Cert $cert -FilePath signing\Table.Dev.pfx `
+  -Password (Read-Host -AsSecureString)
+Export-Certificate -Cert $cert -FilePath signing\Table.Dev.cer
+
+# elevated, once per machine that installs the package
+Import-Certificate -FilePath signing\Table.Dev.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
 ```
 
-The Windows App SDK flag matters as much as `--self-contained`: without it the
-app still needs the Windows App Runtime installed on the target machine.
+Then build and install (`signing\` is gitignored — the `.pfx` never goes in the repo):
+
+```powershell
+dotnet publish src/Table.App -c Release -p:Platform=x64 -p:PublishProfile=win-x64 `
+  -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=true `
+  -p:PackageCertificateKeyFile=(Resolve-Path signing\Table.Dev.pfx).Path `
+  -p:PackageCertificatePassword=<password>
+
+Add-AppxPackage src\Table.App\AppPackages\Table.App_1.0.0.0_x64_Test\Table.App_1.0.0.0_x64.msix
+```
+
+That puts **Table** in the Start Menu and `table` on PATH (an app execution
+alias). The package needs the .NET 10 desktop runtime on the target machine; the
+Windows App Runtime comes in as a declared package dependency.
+
+For a machine with no desktop session — or no installed package, and so no alias
+— the CLI still publishes standalone with nothing to install:
+
+```powershell
+dotnet publish src/Table.Cli -r win-x64 --self-contained
+```
 
 See `DESIGN.md` §6.

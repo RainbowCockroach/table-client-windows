@@ -22,7 +22,8 @@ table-client-windows/
       Crypto/              # streaming SHA-256 (IncrementalHash)
       Settings/            # host URL + API key persistence
     Table.Cli/             # console client — `table.exe`, build-order step 2
-    Table.App/             # WinUI 3 app (packaged or unpackaged)
+    Table.App/             # WinUI 3 app; also the MSIX packaging project
+      Package.appxmanifest # both applications: the app, and the CLI behind its alias
   tests/
     Table.Core.Tests/      # xUnit, run against a local table-server
 ```
@@ -31,6 +32,10 @@ table-client-windows/
 shells over it. The console client ships as a real command rather than a scratch
 harness — it is the only client on machines without a desktop session, and it is the
 manual test path for everything the xUnit suite cannot automate (§8).
+
+`Table.App` doubles as the packaging project: it holds `Package.appxmanifest` and
+publishes `Table.Cli` into its own package payload, so one MSIX carries both clients
+(§6 for why there is no separate packaging project).
 
 ## 2. Networking
 
@@ -55,7 +60,7 @@ Plain `HttpClient` (one shared instance, `SocketsHttpHandler`). Windows is the e
 
 - **Drag-and-drop** onto the main window (and onto the queue list specifically) enqueues uploads; multi-file drops supported.
 - **System tray icon** (H.NotifyIcon.WinUI): click opens the window; context menu shows recent transfers and a "paste file" action. The window close button minimizes to tray (setting-controlled), so the app is always one drop away.
-- **Notifications** on transfer completion/failure; clicking a completed-download notification opens Explorer with the file selected. `AppNotificationManager` is attempted first and the tray icon's own balloon (`Shell_NotifyIcon` with `NIIF_INFO`) is the fallback — see §6 for why the shipped build lands on the fallback. The two carry the same text; the balloon carries no per-notification arguments, so its click reveals the most recent completed download rather than the one the notification named.
+- **Notifications** on transfer completion/failure; clicking a completed-download notification opens Explorer with the file selected. `AppNotificationManager` is attempted first and succeeds in the packaged build (§6), where the reveal path travels as a per-notification launch argument. The tray icon's own balloon (`Shell_NotifyIcon` with `NIIF_INFO`) remains the fallback for an unpackaged run; it carries no arguments, so its click reveals the most recent completed download rather than the one the notification named.
 - **File picker** (`FileOpenPicker`, multi-select) as the non-drag path.
 - Optional **"Send to table"** Explorer context-menu entry (registry `SendTo` shortcut invoking the app with file arguments; single-instance redirect passes the paths to the running app).
 
@@ -70,13 +75,45 @@ Not WinRT's `PasswordVault`, which the earlier draft named as if it were the sam
 
 ## 6. Distribution
 
-Self-contained single-file publish (`dotnet publish -r win-x64 --self-contained -p:WindowsAppSDKSelfContained=true -p:WindowsPackageType=None`) — no .NET install required on the target machine; ship as a zip or a simple Inno Setup installer. `WindowsAppSDKSelfContained` is not optional for that promise: without it the app is framework-dependent on the Windows App Runtime and fails at startup on a machine that has never installed it, which is the ordinary state of a machine. The same flag is what makes the app runnable on a development machine without installing the runtime system-wide; `dotnet run` (the MSIX debug-identity path) does require it. MSIX/Store packaging is deliberately skipped for a personal tool. Single-instance enforcement via `AppInstance` redirection (also what makes the SendTo integration work).
+The shipped artifact is a **signed MSIX**, built framework-dependent
+(`dotnet publish src/Table.App -c Release -p:Platform=x64 -p:PublishProfile=win-x64
+-p:GenerateAppxPackageOnBuild=true` with the signing properties; README has the whole
+command). Framework-dependent is the point rather than a cost: the package declares
+`Microsoft.WindowsAppRuntime.2` as a dependency, so the Windows App SDK arrives resolved —
+including the *Singleton* package that app notifications need and that a self-contained
+app cannot carry. Under the earlier self-contained, unpackaged build `AppNotificationManager.Register()`
+threw `0x8007007E` while `IsSupported()` returned `true`, so the documented guard did not
+even save the process; packaged, it registers and the app shows real toasts (§4).
 
-Trimming stays **off**, overriding the WinUI template's Release default: XAML resolves types by name at runtime, so a trimmed build breaks in ways that appear only in Release, and a personal tool has no size problem worth that risk. ReadyToRun stays on.
+The package also buys the Start Menu entry, clean uninstall, and manifest-declared shell
+integration. It costs a machine-wide .NET 10 desktop runtime on the target machine, since
+an MSIX can declare the Windows App SDK dependency but not the .NET one.
 
-The shipped artifact is unpackaged, which keeps the SendTo shortcut and the single-file zip trivial. The template's MSIX tooling stays in the project as the `dotnet run` development path.
+**One package, both clients.** `table.exe` ships inside the same MSIX under `cli\` with a
+`uap5:AppExecutionAlias`, so `table` resolves on PATH after install with no separate step.
+Single-project MSIX packages one project's output, so `Table.App.csproj` publishes
+`Table.Cli` into its own payload and the manifest carries a second `<Application>` entry
+(`EntryPoint="Windows.FullTrustApplication"`, `AppListEntry="none"`) pointing at it. A
+Windows Application Packaging Project (`.wapproj`) would be the textbook shape, but it is a
+Visual Studio project type that `dotnet build` cannot build, and this repo builds from the
+CLI (§0). The alias is a per-user reparse point under `%LOCALAPPDATA%\Microsoft\WindowsApps`,
+so a packaged `table` and a standalone `table.exe` on PATH can shadow each other; both read
+`%USERPROFILE%\.table` and the same `table:api-key`, so which one wins is cosmetic (§3).
 
-Package identity is not what toasts need; **self-contained deployment is what they cannot have**. `AppNotificationManager` (like `PushNotificationManager`) depends on the Windows App SDK *Singleton* package, which a self-contained app does not carry, and Microsoft documents no way to get one without deploying an MSIX. C4 measured it: `Register()` throws `0x8007007E` in the shipped build because `Microsoft.WindowsAppRuntime.Insights.Resource.dll` ships only inside the framework MSIX, and `AppNotificationManager.IsSupported()` returns `true` anyway — so the documented `IsSupported` guard does not prevent the crash. The app therefore attempts registration, catches the failure, and notifies through the tray icon's balloon instead (§4). Shipping the Singleton MSIX or going framework-dependent would each buy the richer toast at the cost of the no-install promise above, and that trade was declined.
+The standalone self-contained `table.exe` keeps shipping alongside the package: §1 wants the
+CLI usable on machines with no desktop session, and an `AppExecutionAlias` exists only once
+the package is installed.
+
+Signing is a self-signed certificate for personal use (`New-SelfSignedCertificate`, exported
+`.pfx`, installed to Trusted People on the machines that run it). The manifest's `Publisher`
+must equal the certificate subject exactly or install fails with a signature error.
+
+Trimming stays **off**, overriding the WinUI template's Release default: XAML resolves types
+by name at runtime, so a trimmed build breaks in ways that appear only in Release, and a
+personal tool has no size problem worth that risk. ReadyToRun stays on.
+
+Single-instance enforcement via `AppInstance` redirection, which is more supported packaged
+than not.
 
 ## 7. Windows-specific edge cases
 

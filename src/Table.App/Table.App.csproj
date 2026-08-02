@@ -18,9 +18,28 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The shipped artifact is unpackaged (DESIGN §6): ms-appx:/// resolves from the output folder, so the assets have to be copied there. -->
+    <!-- Copied for the unpackaged build the tests still use: ms-appx:/// resolves from the output folder there, not from the package. -->
     <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!--
+    DESIGN §6: the CLI ships inside the same MSIX behind an AppExecutionAlias. Single-project
+    MSIX packages one project's output, so Table.Cli is published into this project's payload
+    under cli\ and the manifest's second Application entry points at it.
+  -->
+  <Target Name="PublishCliIntoPayload" BeforeTargets="AssignTargetPaths" Condition="'$(WindowsPackageType)' != 'None'">
+    <PropertyGroup>
+      <CliPayloadDir>$(IntermediateOutputPath)cli\</CliPayloadDir>
+    </PropertyGroup>
+    <MSBuild Projects="..\Table.Cli\Table.Cli.csproj"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);Platform=AnyCPU;RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=false;PublishProfile=;PublishDir=$(MSBuildProjectDirectory)\$(CliPayloadDir)" />
+    <ItemGroup>
+      <!-- Two steps: %(RecursiveDir) in a Link would otherwise batch over the Assets glob above, not over these files. -->
+      <CliPayloadFile Include="$(CliPayloadDir)**" />
+      <Content Include="@(CliPayloadFile)" Link="cli\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
@@ -68,5 +87,7 @@
     <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
     <!-- DESIGN §6: XAML resolves types by name, so a trimmed build fails only in Release. -->
     <PublishTrimmed>False</PublishTrimmed>
+    <!-- One .msix per architecture; a bundle would need a Store-style multi-arch build. -->
+    <AppxBundle>Never</AppxBundle>
   </PropertyGroup>
 </Project>
