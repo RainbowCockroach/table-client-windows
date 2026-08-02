@@ -93,6 +93,27 @@ public sealed class LocalPathsTests
     [Fact]
     public void Downloads_ResolvesToAnAbsolutePath()
         => Assert.True(Path.IsPathRooted(LocalPaths.Downloads()));
+
+    [Fact]
+    public async Task MigrateLegacyStateDirectory_MovesTheOldDirectoryOnceAndNeverOverwrites()
+    {
+        await using var work = new TestWorkspace();
+        var legacy = work.SubDirectory("legacy");
+        var current = Path.Combine(work.Root, "current");
+        await File.WriteAllTextAsync(Path.Combine(legacy, "settings.json"), "{}");
+
+        LocalPaths.MigrateLegacyStateDirectory(legacy, current);
+
+        Assert.True(File.Exists(Path.Combine(current, "settings.json")));
+        Assert.False(Directory.Exists(legacy));
+
+        Directory.CreateDirectory(legacy);
+        await File.WriteAllTextAsync(Path.Combine(legacy, "settings.json"), "stale");
+
+        LocalPaths.MigrateLegacyStateDirectory(legacy, current);
+
+        Assert.Equal("{}", await File.ReadAllTextAsync(Path.Combine(current, "settings.json")));
+    }
 }
 
 public sealed class InactivityWatchdogTests

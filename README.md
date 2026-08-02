@@ -61,7 +61,7 @@ file selected. See `DESIGN.md` §6.
 ```powershell
 dotnet run --project src/Table.Cli -- help
 
-table config set --host files.example.com   # settings.json under %LOCALAPPDATA%\table
+table config set --host files.example.com   # settings.json under %USERPROFILE%\.table
 table config key                            # API key -> Windows Credential Manager
 table config test
 
@@ -78,8 +78,9 @@ says otherwise, and only after the copy is verified and acked. `TABLE_URL` and
 `TABLE_API_KEY` override the stored configuration, which is what the conformance
 tests use; a plain `http://` host additionally needs `config set --allow-http`
 (conformance rule 13). Interrupting a transfer with Ctrl-C is safe: the partial
-bytes and their sidecar stay in `%LOCALAPPDATA%\table\tmp`, and `table resume`
-picks them up with `HEAD`/`Range` rather than restarting.
+bytes and their sidecar stay in `%USERPROFILE%\.table\tmp`, and `table resume`
+picks them up with `HEAD`/`Range` rather than restarting. A state directory left
+in the old `%LOCALAPPDATA%\table` location is moved across on first run.
 
 ## Prerequisites
 

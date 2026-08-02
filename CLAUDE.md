@@ -30,5 +30,5 @@ The spec wins over improvisation. If code and spec disagree, stop and reconcile 
 - Resume, never restart: `HEAD` for the upload offset (then `FileStream.Seek`), `Range` from the partial file size.
 - Download order: temp file → verify → flush → **ack** → move to Downloads.
 - `404`/`410` on ack = success; `409` on ack = discard local copy and re-download.
-- API key lives in Windows Credential Manager (`PasswordVault`); attached to requests in exactly one place (`TableClient`).
+- API key lives in Windows Credential Manager via `CredRead`/`CredWrite` — **not** the WinRT `PasswordVault`, which is shared with every desktop app outside an AppContainer (DESIGN §5). Attached to requests in exactly one place (`TableClient`).
 - No overall `HttpClient.Timeout` on transfer calls — use the inactivity watchdog. Protocol logic stays in `Table.Core` (no UI references) so xUnit tests run it against a local `table-server`.

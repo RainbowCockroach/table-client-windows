@@ -8,10 +8,39 @@ public static class LocalPaths
 {
     private static readonly Guid DownloadsFolderId = new("374DE290-123F-4565-9164-39C4925E467B");
 
-    /// <summary><c>%LOCALAPPDATA%\table</c> — settings file and the <c>tmp</c> directory live here.</summary>
+    /// <summary><c>%USERPROFILE%\.table</c> — settings file and the <c>tmp</c> directory live here.</summary>
     public static string DefaultStateDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ".table");
+
+    /// <summary>Where the state directory lived before DESIGN §3 moved it off <c>AppData</c>.</summary>
+    public static string LegacyStateDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "table");
+
+    /// <summary>
+    /// Called once at startup by each client: settings and resumable sidecars written before the
+    /// move would otherwise be stranded in a directory nothing reads any more.
+    /// </summary>
+    public static void MigrateLegacyStateDirectory(string? legacy = null, string? current = null)
+    {
+        legacy ??= LegacyStateDirectory;
+        current ??= DefaultStateDirectory;
+
+        if (!Directory.Exists(legacy) || Directory.Exists(current))
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.Move(legacy, current);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Losing the race against the other client is the same outcome as winning it.
+        }
+    }
 
     /// <summary>The real Downloads folder, which OneDrive and folder redirection can move off the profile path.</summary>
     public static string Downloads()

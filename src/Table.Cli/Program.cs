@@ -2,6 +2,9 @@ using System.ComponentModel;
 using System.Net;
 using Table.Cli;
 using Table.Core.Api;
+using Table.Core.Transfer;
+
+LocalPaths.MigrateLegacyStateDirectory();
 
 using var interrupt = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>

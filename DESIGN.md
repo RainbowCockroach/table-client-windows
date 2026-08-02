@@ -42,12 +42,14 @@ Plain `HttpClient` (one shared instance, `SocketsHttpHandler`). Windows is the e
 
 ## 3. Transfer queue
 
-- The queue lives in memory; durable state is the filesystem. Each pending transfer gets a sidecar JSON beside its temp file in `%LOCALAPPDATA%\table\tmp\` — file id, name, declared size, expected SHA-256, and for uploads the source path. Recovery after a crash or a restart is a directory scan; resume offsets come from the partial file and the server's `HEAD`, never from a local bookkeeping row.
+- The queue lives in memory; durable state is the filesystem. Each pending transfer gets a sidecar JSON beside its temp file in `%USERPROFILE%\.table\tmp\` — file id, name, declared size, expected SHA-256, and for uploads the source path. Recovery after a crash or a restart is a directory scan; resume offsets come from the partial file and the server's `HEAD`, never from a local bookkeeping row.
+
+  Not `%LOCALAPPDATA%`, which is where this state started and where a Windows app would normally put it. A packaged (MSIX) app has its `AppData` writes redirected to `…\Packages\<family>\LocalCache` — full trust does not opt out of that — so the moment `Table.App` ships packaged while `Table.Cli` runs unpackaged on the same machine, the two clients see different state directories and silently stop sharing settings and resumable transfers. Redirection covers `AppData` and not the rest of the profile, so a directory beside it is identical under both deployment models. `%USERPROFILE%\.table\` also matches what the CLI half of this pair looks like on every other platform.
 
   No SQLite. The server's default TTL is 10 minutes, so a queue row that survives a restart usually points at a file the server has already deleted; a schema, a migration story, and a dependency buy nothing a directory scan doesn't. The two sources of truth that matter — bytes on disk and the server's committed offset — are the ones the conformance rules already force us to trust.
 - Workers built on `System.Threading.Channels`: a bounded channel per direction, 2 upload + 2 download workers. Exponential backoff on retryable failures.
 - States: `queued → running → verifying → done | failed(retryable) | failed(permanent)`.
-- Download completion order (conformance rule): temp file in `%LOCALAPPDATA%\table\tmp\` fully written + `FileStream.Flush(flushToDisk: true)` → verify length + SHA-256 → **ack** → `File.Move` into the user's Downloads folder (collision-safe rename: `name (2).ext`). Move failure never loses data — the verified temp file remains and the move is retried.
+- Download completion order (conformance rule): temp file in `%USERPROFILE%\.table\tmp\` fully written + `FileStream.Flush(flushToDisk: true)` → verify length + SHA-256 → **ack** → `File.Move` into the user's Downloads folder (collision-safe rename: `name (2).ext`). Move failure never loses data — the verified temp file remains and the move is retried.
 
 ## 4. Windows integrations
 
@@ -62,7 +64,7 @@ Plain `HttpClient` (one shared instance, `SocketsHttpHandler`). Windows is the e
 Same two-screen shape as the other clients:
 
 1. **Main** — server file list (poll ~5 s while the window is visible; entries show name, size, expiry countdown, and upload progress for `uploading` files, downloadable immediately per the live-relay design) + transfer queue with per-item progress. "Download all" action.
-2. **Settings** — host URL, API key, "test connection", tray/close behavior, Downloads location override. API key stored in **Windows Credential Manager** through `CredRead`/`CredWrite`; everything else in a JSON settings file under `%LOCALAPPDATA%\table\`.
+2. **Settings** — host URL, API key, "test connection", tray/close behavior, Downloads location override. API key stored in **Windows Credential Manager** through `CredRead`/`CredWrite`; everything else in a JSON settings file under `%USERPROFILE%\.table\` (§3 for why not `%LOCALAPPDATA%`). The credential store needs no such care — `CredRead`/`CredWrite` is per-user and outside the package-relative filesystem, so packaged and unpackaged processes read the same `table:api-key` entry.
 
 Not WinRT's `PasswordVault`, which the earlier draft named as if it were the same store. It isn't: from a process outside an AppContainer the vault is shared, so every other desktop app on the machine can read what we put there, and it pulls a WinRT dependency into the path the console client uses. `CredRead`/`CredWrite` is the plain Win32 credential store, per-user, and works identically from `Table.Core`, the console client, and the WinUI app.
 

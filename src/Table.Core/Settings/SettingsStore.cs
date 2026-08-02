@@ -4,7 +4,7 @@ using Table.Core.Transfer;
 
 namespace Table.Core.Settings;
 
-/// <summary><c>settings.json</c> under <c>%LOCALAPPDATA%\table</c> (client DESIGN §5).</summary>
+/// <summary><c>settings.json</c> under <c>%USERPROFILE%\.table</c> (client DESIGN §5).</summary>
 public sealed class SettingsStore
 {
     private static readonly JsonSerializerOptions Json = new()

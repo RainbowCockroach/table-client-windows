@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
+using Table.Core.Transfer;
 
 namespace Table.App;
 
@@ -19,6 +20,8 @@ public static class Program
             RedirectTo(owner);
             return;
         }
+
+        LocalPaths.MigrateLegacyStateDirectory();
 
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(parameters =>
