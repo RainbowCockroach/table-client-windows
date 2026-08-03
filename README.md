@@ -20,10 +20,10 @@ same code the app does.
 credential storage, and the transfer queue with resume, verify-then-ack, and crash
 recovery, covered by the conformance and fault-path suites (C1). `Table.Cli` is the
 console client over it (C2). `Table.App` is the WinUI 3 shell: file list, transfer
-queue, drag-and-drop, settings (C3), plus the tray icon, notifications, the
-Explorer *Send to* entry, and single-instance launch (C4). Both ship in one signed
-MSIX, which puts **Table** in the Start Menu and `table` on PATH (C5). See
-`PROGRESS.md`.
+queue, drag-and-drop, settings (C3), plus the tray icon, notifications, and
+single-instance launch (C4). Both ship in one signed MSIX, which puts **Table**
+in the Start Menu, `table` on PATH (C5), and **Table** in Explorer's *Share*
+(C7). See `PROGRESS.md`.
 
 ## The desktop app
 
@@ -37,13 +37,18 @@ they come down one at a time or with *Take everything*, and land in Downloads
 only after the copy is verified and acked.
 
 Settings holds the host URL, the API key (Windows Credential Manager), the plain
-`http://` override, a Downloads location override, whether the close button keeps
-the app in the tray, and whether Explorer's *Send to* menu carries a **table**
-entry; *Test connection* uses the values on screen rather than the saved ones, so
-a wrong key is caught before it is stored. The list polls every 5 seconds while
-the window is visible and stops when it is not.
+`http://` override, a Downloads location override, and whether the close button
+keeps the app in the tray; *Test connection* uses the values on screen rather than
+the saved ones, so a wrong key is caught before it is stored. The list polls every
+5 seconds while the window is visible and stops when it is not.
 
-Only one copy runs. A second launch — *Send to > table*, or starting the app
+Files also go up from outside the app: select them in Explorer, press *Share*,
+and pick **Table** — the installed package registers as a share target for any
+file type, so the same works from any app that shares files. Nothing is asked and
+nothing pops up; the share sheet closes and the notification says when the file
+is on the table.
+
+Only one copy runs. A second launch — a share, or starting the app
 again — hands its file arguments to the running instance and exits: with files it
 uploads them without stealing focus, without them it brings the window back. The
 tray icon opens the window on a click and its menu holds recent transfers, a
@@ -162,8 +167,8 @@ dotnet publish src/Table.App -c Release -p:Platform=x64 -p:PublishProfile=win-x6
 Add-AppxPackage src\Table.App\AppPackages\Table.App_1.0.0.0_x64_Test\Table.App_1.0.0.0_x64.msix
 ```
 
-That puts **Table** in the Start Menu and `table` on PATH (an app execution
-alias). The package needs the .NET 10 desktop runtime on the target machine; the
+That puts **Table** in the Start Menu, `table` on PATH (an app execution alias),
+and **Table** in Explorer's *Share*. The package needs the .NET 10 desktop runtime on the target machine; the
 Windows App Runtime comes in as a declared package dependency.
 
 For a machine with no desktop session — or no installed package, and so no alias

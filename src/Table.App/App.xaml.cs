@@ -99,13 +99,13 @@ public partial class App : Application
     private async Task StartAsync()
     {
         await Main.ReloadAsync();
-        await Main.UploadAsync(ActivationFiles.From(AppInstance.GetCurrent().GetActivatedEventArgs()));
+        await Main.UploadAsync(await ActivationFiles.FromAsync(AppInstance.GetCurrent().GetActivatedEventArgs()));
 
         // After recovery, so a "Retry" clicked on an old notification finds the transfer it names.
         _notifier?.HandleLaunchActivation();
     }
 
-    /// <summary>A second launch — SendTo, or the user starting the app again — arrives here instead of starting a process.</summary>
+    /// <summary>A second launch — a share, or the user starting the app again — arrives here instead of starting a process.</summary>
     private void OnRedirected(object? sender, AppActivationArguments activation)
     {
         if (_notifier?.TryHandleActivation(activation) == true)
@@ -113,16 +113,16 @@ public partial class App : Application
             return;
         }
 
-        var files = ActivationFiles.From(activation);
         _dispatcher.TryEnqueue(async () =>
         {
+            var files = await ActivationFiles.FromAsync(activation);
             if (files.Count == 0)
             {
                 ShowWindow();
                 return;
             }
 
-            // A SendTo drop is not a request to be looked at; the notification reports how it went.
+            // A share is not a request to be looked at; the notification reports how it went.
             await Main.UploadAsync(files);
         });
     }

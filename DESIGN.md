@@ -70,7 +70,9 @@ Plain `HttpClient` (one shared instance, `SocketsHttpHandler`). Windows is the e
 
   The tray icon's own balloon (`Shell_NotifyIcon` with `NIIF_INFO`) remains the fallback wherever registration fails, which is the unpackaged run; it carries no arguments, so its click reveals the most recent completed download rather than the one the notification named.
 - **File picker** (`FileOpenPicker`, multi-select) as the non-drag path.
-- Optional **"Send to table"** Explorer context-menu entry (registry `SendTo` shortcut invoking the app with file arguments; single-instance redirect passes the paths to the running app).
+- **Share target** (`windows.shareTarget`, `SupportsAnyFileType` over `StorageItems`): Explorer's *Share* — and any app's — lists **Table**, and picking it puts the shared files on the table. The share UI stays up between `ReportStarted()` and `ReportCompleted()`, so the operation is completed as soon as the paths are read rather than when the uploads finish; the transfer reports itself by notification, the same as a drop. A share arriving while the app runs is redirected into the single instance (§6) and does not raise the window; a share that launches the app is handled after the queue has recovered, like any other launch activation.
+
+  This replaced the SendTo shortcut, which MSIX breaks: `%APPDATA%\Microsoft\Windows\SendTo` is redirected for a packaged app, so the shortcut lands where Explorer never looks, and the same redirection means a packaged build cannot delete a shortcut an earlier unpackaged one left behind — a leftover `table.lnk` has to go by hand. Share target needs no COM server, unlike the `desktop4:FileExplorerContextMenus` alternative, and a shared item with no filesystem path is ignored because the queue uploads from source paths.
 
 ## 5. Screens
 
@@ -149,4 +151,4 @@ Automation lives where the correctness risk lives — `Table.Core` — and nowhe
 1. `Table.Core`: API client + hashing + queue, xUnit tests against a local `table-server`.
 2. Console smoke client over `Table.Core` (upload/download/ack from the command line) — proves conformance before any UI exists, and doubles as the desktop CLI.
 3. WinUI 3 shell: main window, settings, drag-and-drop.
-4. Tray icon, toasts, SendTo integration, single-instance.
+4. Tray icon, notifications, shell integration (share target), single-instance.

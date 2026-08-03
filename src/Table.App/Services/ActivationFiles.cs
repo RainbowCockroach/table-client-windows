@@ -5,15 +5,20 @@ using Windows.Storage;
 
 namespace Table.App.Services;
 
-/// <summary>The file paths an activation carries: a SendTo invocation, a shell "open with", or a second launch redirected here.</summary>
+/// <summary>The file paths an activation carries: a share, a shell "open with", or a second launch redirected here.</summary>
 internal static class ActivationFiles
 {
-    public static IReadOnlyList<string> From(AppActivationArguments activation) => activation.Data switch
+    /// <summary>Async only because a share has to be reported started and completed to release its UI (<see cref="ShareTarget"/>).</summary>
+    public static Task<IReadOnlyList<string>> FromAsync(AppActivationArguments activation) => activation.Data switch
     {
-        IFileActivatedEventArgs files => files.Files.OfType<StorageFile>().Select(f => f.Path).ToArray(),
-        ILaunchActivatedEventArgs launch => FromCommandLine(launch.Arguments),
-        _ => [],
+        IShareTargetActivatedEventArgs share => ShareTarget.FilesAsync(share.ShareOperation),
+        IFileActivatedEventArgs files => Task.FromResult(Paths(files)),
+        ILaunchActivatedEventArgs launch => Task.FromResult(FromCommandLine(launch.Arguments)),
+        _ => Task.FromResult<IReadOnlyList<string>>([]),
     };
+
+    private static IReadOnlyList<string> Paths(IFileActivatedEventArgs activation) =>
+        activation.Files.OfType<StorageFile>().Select(f => f.Path).ToArray();
 
     /// <summary>Unpackaged launch activation reports the whole command line, executable included.</summary>
     private static IReadOnlyList<string> FromCommandLine(string? commandLine)
