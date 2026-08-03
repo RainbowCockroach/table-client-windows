@@ -192,6 +192,17 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>Retry by transfer id — what a failure notification carries. False when the queue no longer holds it, or holds it in a state a retry cannot help.</summary>
+    public async Task<bool> RetryAsync(string transferId)
+    {
+        if (_session.Queue is not { } queue || !_transfers.TryGetValue(transferId, out var transfer))
+        {
+            return false;
+        }
+
+        return await queue.RetryAsync(transfer.Item);
+    }
+
     public void ClearFinishedTransfers()
     {
         foreach (var transfer in Transfers.Where(t => t.IsFinished).ToArray())

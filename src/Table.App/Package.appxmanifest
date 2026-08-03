@@ -4,8 +4,9 @@
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap5 rescap">
+  IgnorableNamespaces="uap uap5 com rescap">
 
   <!-- Publisher must equal the signing certificate's subject exactly, or install fails with a signature error (README, Distribution). -->
   <Identity
@@ -41,6 +42,21 @@
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
         <uap:SplashScreen Image="Assets\SplashScreen.png" />
       </uap:VisualElements>
+      <Extensions>
+        <!--
+          The notification platform activates a clicked notification through this COM server, and
+          AppNotificationManager.Register() refuses ("No COM servers are registered for this app")
+          without it. The Arguments value is the literal the platform looks for; the class id is
+          this app's own, and only has to be unique.
+        -->
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="Table.App.exe" DisplayName="Table" Arguments="----AppNotificationActivated:">
+              <com:Class Id="9C4C4F4B-3B7C-4C6E-9A4E-1D3B0A2E7F51" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
     </Application>
 
     <!-- The bundled CLI (DESIGN §6): no Start Menu entry, reached as `table` through the alias. -->

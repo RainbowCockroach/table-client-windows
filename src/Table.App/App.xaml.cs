@@ -100,11 +100,19 @@ public partial class App : Application
     {
         await Main.ReloadAsync();
         await Main.UploadAsync(ActivationFiles.From(AppInstance.GetCurrent().GetActivatedEventArgs()));
+
+        // After recovery, so a "Retry" clicked on an old notification finds the transfer it names.
+        _notifier?.HandleLaunchActivation();
     }
 
     /// <summary>A second launch — SendTo, or the user starting the app again — arrives here instead of starting a process.</summary>
     private void OnRedirected(object? sender, AppActivationArguments activation)
     {
+        if (_notifier?.TryHandleActivation(activation) == true)
+        {
+            return;
+        }
+
         var files = ActivationFiles.From(activation);
         _dispatcher.TryEnqueue(async () =>
         {

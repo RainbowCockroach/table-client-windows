@@ -62,7 +62,13 @@ Plain `HttpClient` (one shared instance, `SocketsHttpHandler`). Windows is the e
 - **System tray icon** (H.NotifyIcon.WinUI): click opens the window; context menu shows recent transfers and a "paste file" action. The window close button minimizes to tray (setting-controlled), so the app is always one drop away.
 
   The menu is the **native** popup (`ContextMenuMode.PopupMenu`), not the XAML second window. H.NotifyIcon 2.4.1 keeps its window-subclass callback in one static field, and the second-window mode overwrites that field for every new context-menu window it creates — one per `ContextFlyout` assignment, which is how that mode wants menu items updated. The orphaned callbacks are then collected while still installed, and the next message to an older window fails the process (`0x80131623`). The native menu creates no window and installs no subclass; it also reads the flyout's items when the menu is shown, so items are updated in place. Its items therefore have to carry a `Command` — the popup menu never raises `Click`.
-- **Notifications** on transfer completion/failure; clicking a completed-download notification opens Explorer with the file selected. `AppNotificationManager` is attempted first and succeeds in the packaged build (§6), where the reveal path travels as a per-notification launch argument. The tray icon's own balloon (`Shell_NotifyIcon` with `NIIF_INFO`) remains the fallback for an unpackaged run; it carries no arguments, so its click reveals the most recent completed download rather than the one the notification named.
+- **Notifications** on transfer completion/failure through `AppNotificationManager`, which the packaged build registers successfully (§6). A completed download carries the published path as a per-notification argument and offers *Show in folder* and *Open*; an image drop shows itself through `appLogoOverride` (skipped over 3 MB, the platform's ceiling for a local image — over it the notification does not render at all). A failure that is still retryable offers *Retry*, whose argument is the transfer id and whose handler is the same `TransferQueue.RetryAsync` the window's button calls, so it resumes rather than restarts. There is no progress notification: the queue reports progress per chunk, the window and the tray already show it, and a notification per running transfer is noise the completion notifications are not.
+
+  **The manifest has to declare a COM activator** (`windows.comServer` with `Arguments="----AppNotificationActivated:"`). Without it `Register()` throws `0x80004005` — *"No COM servers are registered for this app"* — and the app falls silently back to the tray balloon, which is what an early C6 build did.
+
+  A click reaches the app in one of two shapes, and both are handled. When the notification platform launches a process for it, that process redirects to the single instance (§6) and the activation arrives as the WinRT `ToastNotificationActivatedEventArgs` — a raw `key=value;…` string, values percent-encoded, which is what stops a file name holding `;` or `=` from splitting a pair. The Windows App SDK's own `AppNotificationActivatedEventArgs` arrives pre-parsed. A cold launch does not raise `NotificationInvoked`; its activation comes through `GetActivatedEventArgs` and is acted on after the queue has recovered, so a *Retry* clicked days later still finds its transfer.
+
+  The tray icon's own balloon (`Shell_NotifyIcon` with `NIIF_INFO`) remains the fallback wherever registration fails, which is the unpackaged run; it carries no arguments, so its click reveals the most recent completed download rather than the one the notification named.
 - **File picker** (`FileOpenPicker`, multi-select) as the non-drag path.
 - Optional **"Send to table"** Explorer context-menu entry (registry `SendTo` shortcut invoking the app with file arguments; single-instance redirect passes the paths to the running app).
 
@@ -85,7 +91,8 @@ command). Framework-dependent is the point rather than a cost: the package decla
 including the *Singleton* package that app notifications need and that a self-contained
 app cannot carry. Under the earlier self-contained, unpackaged build `AppNotificationManager.Register()`
 threw `0x8007007E` while `IsSupported()` returned `true`, so the documented guard did not
-even save the process; packaged, it registers and the app shows real toasts (§4).
+even save the process; packaged — and once the manifest declares the notification COM
+activator (§4) — it registers and the app shows real notifications.
 
 The package also buys the Start Menu entry, clean uninstall, and manifest-declared shell
 integration. It costs a machine-wide .NET 10 desktop runtime on the target machine, since

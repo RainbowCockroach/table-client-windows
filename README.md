@@ -51,9 +51,13 @@ tray icon opens the window on a click and its menu holds recent transfers, a
 transfers are still running.
 
 Transfers announce themselves when they finish. The installed package gets real
-Windows notifications through `AppNotificationManager`; an unpackaged run falls
-back to the tray icon's own balloon. Either way, clicking one opens Explorer with
-the downloaded file selected. See `DESIGN.md` §6.
+Windows notifications through `AppNotificationManager`: a finished download names
+where it landed, shows itself if it is an image, and carries *Show in folder* and
+*Open*; a failure that can still be resumed carries *Retry*. The arguments travel
+with the notification, so a click days later out of the notification centre still
+acts on the file it named, starting the app if it is not running. An unpackaged run
+falls back to the tray icon's own balloon, which has no arguments and so reveals the
+most recent download instead. See `DESIGN.md` §4.
 
 ## The console client
 
